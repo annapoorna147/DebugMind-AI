@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from app.services.debugger.bug_detector import detect_bugs
 from app.services.debugger.report_generator import generate_report
 from app.services.debugger.fix_recommender import recommend_fixes
+from app.services.debugger.safe_fixer import apply_safe_fixes
 from app.services.ai.ai_debugger import analyze_with_ai
 
 router = APIRouter()
@@ -12,6 +13,10 @@ router = APIRouter()
 class DebugRequest(BaseModel):
     code: str = Field(..., min_length=1)
     traceback: str | None = None
+
+
+class FixRequest(BaseModel):
+    code: str = Field(..., min_length=1)
 
 
 @router.post("/debug")
@@ -33,3 +38,13 @@ async def debug_code(request: DebugRequest):
     report["ai_analysis"] = ai_result
 
     return report
+
+
+@router.post("/fix")
+async def fix_code(request: FixRequest):
+    result = apply_safe_fixes(request.code)
+
+    return {
+        "original_code": request.code,
+        "fix_result": result
+    }
