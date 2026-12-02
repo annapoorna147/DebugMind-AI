@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.debugger.bug_detector import detect_bugs
 from app.services.debugger.report_generator import generate_report
@@ -11,12 +11,37 @@ router = APIRouter()
 
 
 class DebugRequest(BaseModel):
-    code: str = Field(..., min_length=1)
-    traceback: str | None = None
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=50_000)
+    traceback: str | None = Field(default=None, max_length=20_000)
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Code cannot contain only whitespace.")
+        return value
+
+    @field_validator("traceback")
+    @classmethod
+    def validate_traceback(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("Traceback cannot contain only whitespace.")
+        return value
 
 
 class FixRequest(BaseModel):
-    code: str = Field(..., min_length=1)
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=50_000)
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Code cannot contain only whitespace.")
+        return value
 
 
 @router.post("/debug")

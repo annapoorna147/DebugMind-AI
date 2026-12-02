@@ -1,6 +1,7 @@
-from app.api.routes.debug import router as debug_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes.debug import router as debug_router
 
 app = FastAPI(
     title="DebugMind AI",
@@ -17,8 +18,8 @@ app.add_middleware(
         "http://127.0.0.1:5173"
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
