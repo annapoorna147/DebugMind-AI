@@ -48,3 +48,27 @@ def test_empty_findings_return_empty_recommendations():
     assert result["status"] == "completed"
     assert result["total_recommendations"] == 0
     assert result["recommendations"] == []
+
+
+def test_bug004_receives_identity_comparison_recommendation():
+    result = recommend_fixes([
+        {"code": "BUG004", "line": 5, "severity": "warning"}
+    ])
+
+    recommendation = result["recommendations"][0]
+
+    assert recommendation["code"] == "BUG004"
+    assert "identity" in recommendation["title"].lower()
+    assert "==" in recommendation["example"]
+
+
+def test_bug005_receives_float_comparison_recommendation():
+    result = recommend_fixes([
+        {"code": "BUG005", "line": 8, "severity": "warning"}
+    ])
+
+    recommendation = result["recommendations"][0]
+
+    assert recommendation["code"] == "BUG005"
+    assert "floating-point" in recommendation["title"].lower()
+    assert "math.isclose" in recommendation["example"]

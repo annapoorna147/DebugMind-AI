@@ -67,3 +67,57 @@ def test_bug_patterns_reach_final_report():
         finding.get("code") == "DIV001"
         for finding in report["findings"]
     )
+
+
+def test_detects_identity_comparison_with_literal():
+    result = analyze_bug_patterns("if value is 100:\n    pass")
+
+    assert any(
+        issue["code"] == "BUG004"
+        for issue in result["issues"]
+    )
+
+
+def test_detects_literal_on_left_side_of_identity_comparison():
+    result = analyze_bug_patterns("if 100 is value:\n    pass")
+
+    assert any(
+        issue["code"] == "BUG004"
+        for issue in result["issues"]
+    )
+
+
+def test_allows_none_identity_comparison():
+    result = analyze_bug_patterns("if value is None:\n    pass")
+
+    assert not any(
+        issue["code"] == "BUG004"
+        for issue in result["issues"]
+    )
+
+
+def test_detects_float_equality_comparison():
+    result = analyze_bug_patterns("if result == 0.1:\n    pass")
+
+    assert any(
+        issue["code"] == "BUG005"
+        for issue in result["issues"]
+    )
+
+
+def test_detects_float_inequality_comparison():
+    result = analyze_bug_patterns("if result != 3.14:\n    pass")
+
+    assert any(
+        issue["code"] == "BUG005"
+        for issue in result["issues"]
+    )
+
+
+def test_allows_integer_equality_comparison():
+    result = analyze_bug_patterns("if count == 10:\n    pass")
+
+    assert not any(
+        issue["code"] == "BUG005"
+        for issue in result["issues"]
+    )

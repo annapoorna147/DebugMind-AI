@@ -34,6 +34,18 @@ FIX_RULES = {
         "recommendation": "Log the exception or handle it explicitly instead of silently ignoring it.",
         "example": "try:\n    operation()\nexcept ValueError as error:\n    print(f'Operation failed: {error}')",
         "auto_fixable": False
+    },
+    "BUG004": {
+        "title": "Correct identity comparisons",
+        "recommendation": "Use == or != for comparing values. Reserve is and is not for object identity checks, especially None.",
+        "example": "if value == 100:\n    print('Value matched')",
+        "auto_fixable": False
+    },
+    "BUG005": {
+        "title": "Improve floating-point comparisons",
+        "recommendation": "Avoid exact equality comparisons with floating-point values. Use math.isclose() with an appropriate tolerance.",
+        "example": "import math\n\nif math.isclose(result, 0.1, rel_tol=1e-9):\n    print('Values are approximately equal')",
+        "auto_fixable": False
     }
 }
 

@@ -32,6 +32,50 @@ class BugPatternVisitor(ast.NodeVisitor):
 
         self.generic_visit(node)
 
+    def visit_Compare(self, node):
+        for operator, comparator in zip(node.ops, node.comparators):
+            operands = [node.left, comparator]
+
+            # BUG004: Identity comparison with literal values
+            if isinstance(operator, (ast.Is, ast.IsNot)):
+                for operand in operands:
+                    if (
+                        isinstance(operand, ast.Constant)
+                        and not (
+                            operand.value is None
+                            or isinstance(operand.value, bool)
+                        )
+                        and isinstance(
+                            operand.value,
+                            (int, float, str, bytes)
+                        )
+                    ):
+                        self.add_issue(
+                            node,
+                            "BUG004",
+                            "warning",
+                            "Identity comparison used with a literal value.",
+                            "Use == or != for value comparison. Reserve is and is not for identity checks such as None."
+                        )
+                        break
+
+            # BUG005: Exact comparison with floating-point literals
+            if isinstance(operator, (ast.Eq, ast.NotEq)):
+                if any(
+                    isinstance(operand, ast.Constant)
+                    and isinstance(operand.value, float)
+                    for operand in operands
+                ):
+                    self.add_issue(
+                        node,
+                        "BUG005",
+                        "warning",
+                        "Exact equality comparison with a floating-point literal.",
+                        "For approximate floating-point comparisons, use math.isclose() with an appropriate tolerance."
+                    )
+
+        self.generic_visit(node)
+
     def visit_Call(self, node):
         if isinstance(node.func, ast.Name):
             if node.func.id == "eval":
