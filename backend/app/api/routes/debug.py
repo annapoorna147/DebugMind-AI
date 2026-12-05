@@ -6,6 +6,7 @@ from app.services.debugger.report_generator import generate_report
 from app.services.debugger.fix_recommender import recommend_fixes
 from app.services.debugger.safe_fixer import apply_safe_fixes
 from app.services.ai.ai_debugger import analyze_with_ai
+from app.services.analyzer.code_quality_analyzer import analyze_code_quality
 
 router = APIRouter()
 
@@ -58,6 +59,9 @@ async def debug_code(request: DebugRequest):
     )
 
     report["fix_recommendations"] = fix_recommendations
+
+    code_quality = analyze_code_quality(request.code)
+    report["code_quality"] = code_quality
 
     ai_result = analyze_with_ai(request.code, report)
     report["ai_analysis"] = ai_result
