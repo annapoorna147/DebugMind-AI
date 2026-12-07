@@ -36,6 +36,18 @@ function App() {
   const [activeTab, setActiveTab] = useState("overview");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [message, setMessage] = useState("");
+  const [history, setHistory] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("debugmind-history") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [showHistory, setShowHistory] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem("debugmind-history", JSON.stringify(history));
+  }, [history]);
 
   useEffect(() => {
     checkBackend()
@@ -56,6 +68,18 @@ function App() {
     try {
       const data = await debugCode(code);
       setResult(data);
+
+      if (data.status === "completed") {
+        const entry = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          createdAt: new Date().toISOString(),
+          code,
+          result: data,
+        };
+
+        setHistory((previous) => [entry, ...previous].slice(0, 50));
+      }
+
       setMessage("Analysis completed successfully.");
     } catch (error) {
       setMessage(
@@ -106,6 +130,36 @@ function App() {
   const findings = result?.findings || [];
   const quality = result?.code_quality?.summary;
   const ai = result?.ai_analysis;
+
+  const severityCounts = findings.reduce(
+    (counts, finding) => {
+      const severity = String(finding.severity || "info").toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(counts, severity)) {
+        counts[severity] += 1;
+      }
+      return counts;
+    },
+    { error: 0, warning: 0, info: 0 }
+  );
+
+  const severityTotal = severityCounts.error +
+    severityCounts.warning + severityCounts.info;
+
+  const loadHistoryEntry = (entry) => {
+    setCode(entry.code);
+    setResult(entry.result);
+    setActiveTab("overview");
+    setShowHistory(false);
+    setMessage("Previous analysis restored successfully.");
+  };
+
+  const deleteHistoryEntry = (id) => {
+    setHistory((previous) => previous.filter((entry) => entry.id !== id));
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+  };
 
   const copyCode = async () => {
     try {
@@ -158,7 +212,7 @@ function App() {
               className={`nav-item ${index === 0 ? "nav-active" : ""}`}
               onClick={() => {
                 if (index === 1) setActiveTab("overview");
-                if (index === 2) setMessage("Analysis history is coming soon.");
+                if (index === 2) setShowHistory(true);
                 setMobileMenu(false);
               }}
             >
@@ -378,18 +432,44 @@ function App() {
                   </div>
                 ) : activeTab === "findings" ? (
                   <div className="findings-list">
-                    {findings.length ? findings.map((finding, index) => (
-                      <div className="finding-item" key={`${finding.code || finding.category}-${index}`}>
-                        <div className="finding-top">
-                          <strong>{finding.code || finding.category || "Finding"}</strong>
-                          <span className={`severity ${String(finding.severity || "info").toLowerCase()}`}>
-                            {finding.severity || "info"}
-                          </span>
+                    {findings.length ? findings.map((finding, index) => {
+                      const recommendation = result.fix_recommendations?.recommendations?.find(
+                        (item) => item.finding_index === index
+                      );
+
+                      return (
+                        <div className="finding-item" key={`${finding.code || finding.category}-${index}`}>
+                          <div className="finding-top">
+                            <strong>{finding.code || finding.category || "Finding"}</strong>
+                            <span className={`severity ${String(finding.severity || "info").toLowerCase()}`}>
+                              {finding.severity || "info"}
+                            </span>
+                          </div>
+                          <p>{finding.message}</p>
+                          {finding.line && <small>Line {finding.line}</small>}
+
+                          {recommendation && (
+                            <div className="recommendation-card">
+                              <div className="recommendation-heading">
+                                <Wrench size={15} />
+                                <strong>{recommendation.title}</strong>
+                              </div>
+                              <p>{recommendation.recommendation}</p>
+                              {recommendation.example && (
+                                <pre className="recommendation-example">
+                                  <code>{recommendation.example}</code>
+                                </pre>
+                              )}
+                              <span className="recommendation-type">
+                                {recommendation.auto_fixable
+                                  ? "Automatic fix supported"
+                                  : "Manual correction recommended"}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                        <p>{finding.message}</p>
-                        {finding.line && <small>Line {finding.line}</small>}
-                      </div>
-                    )) : <p className="no-findings"><CheckCircle2 size={17} /> No findings reported.</p>}
+                      );
+                    }) : <p className="no-findings"><CheckCircle2 size={17} /> No findings reported.</p>}
                   </div>
                 ) : activeTab === "quality" ? (
                   <div className="quality-content">
@@ -404,6 +484,51 @@ function App() {
                         <QualityRow label="Average complexity" value={quality.average_complexity} />
                         <QualityRow label="Lines of code" value={quality.lines_of_code} />
                         <QualityRow label="Duplicate groups" value={result.code_quality.duplicate_blocks?.length ?? 0} />
+
+                        <div className="quality-section">
+                          <h4>Function complexity</h4>
+                          {result.code_quality.functions?.length ? (
+                            result.code_quality.functions.map((fn, index) => (
+                              <div className="function-quality-item" key={`${fn.name}-${fn.line}-${index}`}>
+                                <div>
+                                  <strong>{fn.name}()</strong>
+                                  <small>Line {fn.line}</small>
+                                </div>
+                                <div className="function-quality-score">
+                                  <strong>{fn.complexity}</strong>
+                                  <span className={`complexity-rating ${fn.rating}`}>
+                                    {fn.rating}
+                                  </span>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="muted">No functions detected.</p>
+                          )}
+                        </div>
+
+                        <div className="quality-section">
+                          <h4>Duplicate functions</h4>
+                          {result.code_quality.duplicate_blocks?.length ? (
+                            result.code_quality.duplicate_blocks.map((group, index) => (
+                              <div className="duplicate-quality-item" key={index}>
+                                <strong>Duplicate group {index + 1}</strong>
+                                <p>{group.message}</p>
+                                <small>
+                                  {group.functions?.join(", ") || "Function details unavailable"}
+                                </small>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="muted">No duplicate functions detected.</p>
+                          )}
+                        </div>
+
+                        <div className="quality-section">
+                          <h4>Estimated technical debt</h4>
+                          <strong>{result.code_quality.summary?.technical_debt_minutes ?? 0} minutes</strong>
+                          <p className="muted">Heuristic estimate based on detected code issues.</p>
+                        </div>
                       </>
                     ) : <p className="muted">No quality data available.</p>}
                   </div>
@@ -417,6 +542,34 @@ function App() {
                       <span>Findings detected</span>
                       <strong>{result.total_findings ?? findings.length}</strong>
                     </div>
+
+                    <div className="severity-analytics">
+                      <div className="severity-analytics-header">
+                        <strong>Severity distribution</strong>
+                        <span>{severityTotal} classified</span>
+                      </div>
+                      <div className="severity-bars">
+                        {[
+                          { key: "error", label: "Errors" },
+                          { key: "warning", label: "Warnings" },
+                          { key: "info", label: "Info" },
+                        ].map(({ key, label }) => (
+                          <div className="severity-bar-row" key={key}>
+                            <span>{label}</span>
+                            <div className="severity-bar-track">
+                              <div
+                                className={`severity-bar-fill ${key}`}
+                                style={{
+                                  width: `${severityTotal ? (severityCounts[key] / severityTotal) * 100 : 0}%`,
+                                }}
+                              />
+                            </div>
+                            <strong>{severityCounts[key]}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="overview-stat">
                       <span>AI provider</span>
                       <strong>{ai?.provider || "Not available"}</strong>
@@ -472,6 +625,80 @@ function App() {
             <span>Built for developers, powered by AI</span>
           </footer>
         </div>
+
+        {showHistory && (
+          <div className="history-overlay" onClick={() => setShowHistory(false)}>
+            <section
+              className="history-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="history-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="history-modal-header">
+                <div>
+                  <h2 id="history-title">Analysis History</h2>
+                  <p>{history.length} saved analysis records</p>
+                </div>
+                <div className="history-header-actions">
+                  {history.length > 0 && (
+                    <button className="history-clear" onClick={clearHistory}>
+                      Clear history
+                    </button>
+                  )}
+                  <button
+                    className="history-close"
+                    onClick={() => setShowHistory(false)}
+                    aria-label="Close history"
+                  >
+                    <X size={19} />
+                  </button>
+                </div>
+              </div>
+
+              {history.length === 0 ? (
+                <div className="history-empty">
+                  <History size={34} />
+                  <h3>No analyses saved yet</h3>
+                  <p>Run Analyze with AI to start building your history.</p>
+                </div>
+              ) : (
+                <div className="history-list">
+                  {history.map((entry) => (
+                    <article className="history-item" key={entry.id}>
+                      <div className="history-item-info">
+                        <strong>
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </strong>
+                        <p>
+                          {entry.result?.total_findings ?? 0} findings
+                          <span> · </span>
+                          Maintainability:{" "}
+                          {entry.result?.code_quality?.summary?.maintainability_score ?? "N/A"}
+                        </p>
+                        <code>
+                          {entry.code.split("\n").slice(0, 2).join(" ").slice(0, 100)}
+                        </code>
+                      </div>
+                      <div className="history-actions">
+                        <button onClick={() => loadHistoryEntry(entry)}>
+                          Open
+                        </button>
+                        <button
+                          className="history-delete"
+                          onClick={() => deleteHistoryEntry(entry.id)}
+                          aria-label="Delete this analysis"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
       </main>
     </div>
   );
